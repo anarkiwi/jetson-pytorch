@@ -7,7 +7,7 @@
 # the toolkit version here matches upstream CI exactly.
 ARG CUDA_BASE="13.2.1-cudnn-devel-ubuntu24.04"
 FROM nvcr.io/nvidia/cuda:${CUDA_BASE} AS pytorch-builder
-ARG PYTORCH_VERSION="v2.14.0"
+ARG PYTORCH_VERSION="v2.16.0"
 ARG PIP_OPTS=""
 ENV PIP_OPTS=$PIP_OPTS
 # Ubuntu 24.04 marks its python as externally managed (PEP 668).
