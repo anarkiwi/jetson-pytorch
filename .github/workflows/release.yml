@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+permissions:
+  contents: write
 jobs:
   jetson-pytorch:
     runs-on: ubuntu-24.04-arm
@@ -33,8 +35,23 @@ jobs:
             torch_ref=$(sed -n 's/^ARG PYTORCH_VERSION="\(.*\)"$/\1/p' Dockerfile.pytorch)
           fi
           test -n "$torch_ref"
-          echo "image_tag=$image_tag" >> "$GITHUB_OUTPUT"
-          echo "torch_ref=$torch_ref" >> "$GITHUB_OUTPUT"
+          # The first main build of a version with no git tag yet is its
+          # release. Later main builds only move :latest, so a published
+          # version never changes underneath its users.
+          release=false
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            existing=$(git ls-remote --tags origin "refs/tags/$torch_ref")
+            [ -n "$existing" ] || release=true
+          fi
+          {
+            echo "tags<<EOF"
+            echo "anarkiwi/jetson-pytorch:$image_tag"
+            [ "$release" = false ] || echo "anarkiwi/jetson-pytorch:$torch_ref"
+            echo "EOF"
+            echo "release=$release"
+            echo "image_tag=$image_tag"
+            echo "torch_ref=$torch_ref"
+          } >> "$GITHUB_OUTPUT"
       # 4 concurrent nvcc jobs on a 16 GB runner can spike past RAM on
       # the heaviest ATen template units. Swap turns that from an
       # OOM-kill into a brief slowdown.
@@ -62,7 +79,7 @@ jobs:
           file: Dockerfile.pytorch
           platforms: linux/arm64
           push: true
-          tags: anarkiwi/jetson-pytorch:${{ steps.version.outputs.image_tag }}
+          tags: ${{ steps.version.outputs.tags }}
           build-args: |
             PYTORCH_VERSION=${{ steps.version.outputs.torch_ref }}
           cache-from: type=gha
@@ -74,3 +91,13 @@ jobs:
       - name: Smoke test pushed image
         run: docker run --rm anarkiwi/jetson-pytorch:${{ steps.version.outputs.image_tag }} python3 /smoke_test.py
         if: github.repository == 'anarkiwi/jetson-pytorch' && github.event_name == 'push'
+      # A tag created with GITHUB_TOKEN does not start another run, so
+      # this does not build the same version twice.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.torch_ref }}
+        run: |
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" \
+            --notes "PyTorch [$VERSION](https://github.com/pytorch/pytorch/releases/tag/$VERSION) for Jetson Orin: \`docker pull anarkiwi/jetson-pytorch:$VERSION\`"
+        if: github.repository == 'anarkiwi/jetson-pytorch' && steps.version.outputs.release == 'true'
