@@ -40,9 +40,20 @@ otherwise the tag is cloned.
 
 ## Release
 
-Push a `vX.Y.Z` tag matching the pytorch release; the
-`docker-release` workflow builds and pushes to Docker Hub. Requires
-`DOCKER_USERNAME` / `DOCKER_PASSWORD` in the `release` environment.
+`upstream-bump` checks daily for a new pytorch release, builds and smoke
+tests it, and opens a pull request. Merging it makes `docker-release`
+publish `:vX.Y.Z` and `:latest` to Docker Hub and create the `vX.Y.Z`
+GitHub release. `anarkiwi/jetson-triton` then picks that release up the
+same way.
+
+A failed bump is retried the next day. Once its pull request is open the
+bump is skipped until the branch `upstream-vX.Y.Z` is deleted. It needs
+"Allow GitHub Actions to create and approve pull requests" enabled in the
+repository's Actions settings.
+
+Pushing a `vX.Y.Z` tag matching the pytorch release still publishes that
+version by hand. Requires `DOCKER_USERNAME` / `DOCKER_TOKEN` in the
+`release` environment.
 
 ## Sanity check
 
